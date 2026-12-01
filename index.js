@@ -4,7 +4,7 @@ const { getPrefix } = require('./library/prefix');
 const { getFeature } = require('./library/features');
 process.on("uncaughtException", console.error);
 
-let makeWASocket, Browsers, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, jidDecode, downloadContentFromMessage, jidNormalizedUser, isPnUser;
+let makeWASocket, Browsers, useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion, jidDecode, downloadContentFromMessage, jidNormalizedUser, isPnUser;
 
 const loadBaileys = async () => {
   const baileys = await import('@lordeagle21/baileys');
@@ -13,7 +13,7 @@ const loadBaileys = async () => {
   Browsers = baileys.Browsers;
   useMultiFileAuthState = baileys.useMultiFileAuthState;
   DisconnectReason = baileys.DisconnectReason;
-  fetchLatestBaileysVersion = baileys.fetchLatestBaileysVersion;
+  fetchLatestWaWebVersion = baileys.fetchLatestWaWebVersion;
   jidDecode = baileys.jidDecode;
   downloadContentFromMessage = baileys.downloadContentFromMessage;
   jidNormalizedUser = baileys.jidNormalizedUser;
@@ -167,6 +167,7 @@ async function forwardStoredMessage(sock, store, remoteJid, messageId) {
 
 let activeSock = null;
 let reconnectScheduled = false;
+const autoReplyCooldown = new Map();
 
 const clientstart = async() => {
     await loadBaileys();
@@ -277,7 +278,7 @@ const clientstart = async() => {
     }
     
     const { state, saveCreds } = await useMultiFileAuthState(`./${config().session}`);
-    const { version, isLatest } = await fetchLatestBaileysVersion();
+    const { version, isLatest } = await fetchLatestWaWebVersion();
     
     const sock = makeWASocket({
         logger: pino({ level: "silent" }),
@@ -459,6 +460,25 @@ const clientstart = async() => {
                 if (viewOnceContent) {
                     await captureViewOnce(sock, mek, viewOnceContent);
                     return;
+                }
+            }
+
+            if (getFeature('autoreply') && !mek.key.fromMe && chatUpdate.type === 'notify' &&
+                remoteJid && !remoteJid.endsWith('@g.us') && !remoteJid.endsWith('@broadcast')) {
+                const sender = mek.key.participant || remoteJid;
+                const lastReply = autoReplyCooldown.get(sender) || 0;
+                if (Date.now() - lastReply >= 30 * 60 * 1000) {
+                    try {
+                        await sock.sendMessage(remoteJid, {
+                            text: String(getFeature('autoreplytext') || 'Thanks for your message! I am currently away and will reply soon.')
+                        }, { quoted: mek });
+                        autoReplyCooldown.set(sender, Date.now());
+                        if (autoReplyCooldown.size > 5000) {
+                            autoReplyCooldown.delete(autoReplyCooldown.keys().next().value);
+                        }
+                    } catch (error) {
+                        console.error('Auto-reply failed:', error);
+                    }
                 }
             }
             

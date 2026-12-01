@@ -353,6 +353,24 @@ module.exports = [
         }
     },
     {
+        command: 'grouphelp',
+        aliases: ['ghelp'],
+        category: 'group',
+        group: true,
+        description: 'List group commands',
+        execute: async (sock, m, { prefix, reply }) => {
+            await reply(
+                `👥 *Group Commands*\n\n` +
+                `Details: ${prefix}groupinfo, ${prefix}admins, ${prefix}gid\n` +
+                `Members: ${prefix}promote, ${prefix}demote, ${prefix}kick, ${prefix}add\n` +
+                `Mentions: ${prefix}tagall, ${prefix}hidetag\n` +
+                `Settings: ${prefix}group open|close|name|desc|photo|link|revoke|leave\n` +
+                `Other: ${prefix}mute, ${prefix}unmute, ${prefix}gname, ${prefix}gdesc, ${prefix}gpic, ${prefix}del\n\n` +
+                `Some actions require the bot and/or requester to be a group admin.`
+            );
+        }
+    },
+    {
         command: 'mute',
         aliases: ['closegroup'],
         category: 'group',

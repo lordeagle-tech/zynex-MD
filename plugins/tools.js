@@ -8,6 +8,7 @@ const {
     react,
     unwrap
 } = require('../library/apiHelper');
+const crypto = require('crypto');
 
 function pretty(result) {
     if (result == null) return '';
@@ -30,6 +31,39 @@ function pretty(result) {
             .join('\n');
     }
     return String(result);
+}
+
+function calculate(expression) {
+    let safeExpression = String(expression || '')
+        .replace(/[×x]/gi, '*')
+        .replace(/÷/g, '/')
+        .replace(/\bPI\b/gi, 'Math.PI');
+
+    if (!safeExpression || !/^[0-9+\-*/().,\s%MathPI]+$/i.test(safeExpression)) {
+        throw new Error('Invalid expression');
+    }
+
+    if (/[A-Za-z]/.test(safeExpression) && !safeExpression.includes('Math.PI')) {
+        throw new Error('Invalid expression');
+    }
+
+    const result = Function(`"use strict"; return (${safeExpression})`)();
+    if (!Number.isFinite(result)) throw new Error('Invalid result');
+    return String(Number(result.toPrecision(12)));
+}
+
+function findViewOnceContent(message, depth = 0) {
+    if (!message || typeof message !== 'object' || depth > 8) return null;
+    for (const key of ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension']) {
+        const inner = message[key]?.message;
+        if (inner) return inner;
+    }
+    for (const key of ['ephemeralMessage', 'documentWithCaptionMessage', 'deviceSentMessage']) {
+        const inner = message[key]?.message;
+        const found = findViewOnceContent(inner, depth + 1);
+        if (found) return found;
+    }
+    return null;
 }
 
 function shortener({ command, aliases = [], endpoint, label }) {
@@ -417,6 +451,121 @@ module.exports = [
                 await react(sock, m, '❌');
                 await reply(`❌ ${errorText(err)}`);
             }
+        }
+    },
+    {
+        command: 'vv',
+        aliases: ['viewonce'],
+        category: 'tools',
+        owner: true,
+        description: 'View quoted view-once media',
+        execute: async (sock, m, { reply }) => {
+            const quotedMessage = m.quoted?.fakeObj;
+            const content = findViewOnceContent(quotedMessage?.message);
+            if (!quotedMessage || !content) {
+                return reply('❌ Reply to a view-once photo, video, audio, or document.');
+            }
+
+            const type = Object.keys(content)[0];
+            const media = content[type];
+            const mediaTypes = {
+                imageMessage: 'image',
+                videoMessage: 'video',
+                audioMessage: 'audio',
+                stickerMessage: 'sticker',
+                documentMessage: 'document'
+            };
+            const mediaType = mediaTypes[type];
+            if (!mediaType) return reply('❌ This view-once message type is not supported.');
+
+            await react(sock, m, '👁️');
+            try {
+                const buffer = await sock.downloadMediaMessage({
+                    ...quotedMessage,
+                    message: content
+                }, 'buffer');
+                const payload = mediaType === 'image' ? {
+                    image: buffer,
+                    caption: media.caption
+                } : mediaType === 'video' ? {
+                    video: buffer,
+                    caption: media.caption,
+                    mimetype: media.mimetype || 'video/mp4'
+                } : mediaType === 'audio' ? {
+                    audio: buffer,
+                    mimetype: media.mimetype || 'audio/mp4',
+                    ptt: Boolean(media.ptt)
+                } : mediaType === 'sticker' ? {
+                    sticker: buffer
+                } : {
+                    document: buffer,
+                    caption: media.caption,
+                    mimetype: media.mimetype || 'application/octet-stream',
+                    fileName: media.fileName || 'document'
+                };
+                await sock.sendMessage(m.chat, payload, { quoted: m });
+                await react(sock, m, '✅');
+            } catch (error) {
+                await react(sock, m, '❌');
+                await reply(`❌ Could not download the quoted view-once media: ${error.message}`);
+            }
+        }
+    },
+    {
+        command: 'calc',
+        aliases: ['calculate', 'math'],
+        category: 'tools',
+        description: 'Calculate a basic math expression',
+        execute: async (sock, m, { text, prefix, reply }) => {
+            if (!text) {
+                return reply(`❌ Provide an expression.\nExample: ${prefix}calc (25 * 4) + 10`);
+            }
+            await react(sock, m, '🧮');
+            try {
+                const result = calculate(text);
+                await reply(`🧮 *Calculator*\n\n${clip(text, 500)} = *${result}*`);
+                await react(sock, m, '✅');
+            } catch (err) {
+                await react(sock, m, '❌');
+                await reply(`❌ Invalid expression. Use numbers and + - * / % ( ).`);
+            }
+        }
+    },
+    {
+        command: 'base64',
+        aliases: ['b64'],
+        category: 'tools',
+        description: 'Encode or decode Base64 text',
+        execute: async (sock, m, { text, prefix, reply }) => {
+            const parts = String(text || '').trim().split(/\s+/);
+            const mode = /^(decode|d|encode|e)$/i.test(parts[0] || '') ? parts.shift().toLowerCase() : 'encode';
+            const content = parts.join(' ').trim();
+            if (!content) {
+                return reply(`❌ Provide text.\nExample: ${prefix}base64 encode hello\n${prefix}base64 decode aGVsbG8=`);
+            }
+
+            await react(sock, m, '🔤');
+            try {
+                const result = mode.startsWith('d')
+                    ? Buffer.from(content, 'base64').toString('utf8')
+                    : Buffer.from(content, 'utf8').toString('base64');
+                await reply(`🔤 *Base64 ${mode.startsWith('d') ? 'Decoded' : 'Encoded'}*\n\n${clip(result, 3500)}`);
+                await react(sock, m, '✅');
+            } catch (err) {
+                await react(sock, m, '❌');
+                await reply('❌ Could not process the Base64 text.');
+            }
+        }
+    },
+    {
+        command: 'uuid',
+        aliases: ['guid'],
+        category: 'tools',
+        description: 'Generate a random UUID',
+        execute: async (sock, m, { reply }) => {
+            await react(sock, m, '🎲');
+            await reply(`🎲 *UUID*\n\n${crypto.randomUUID()}`);
+            await react(sock, m, '✅');
         }
     },
     {

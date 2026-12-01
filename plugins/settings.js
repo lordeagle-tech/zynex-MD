@@ -43,6 +43,40 @@ module.exports = [
     togglePlugin('autostatusreact', ['statusreact', 'autoreactstatus'], 'autostatusreact', 'Auto Status React', 'Automatically react to WhatsApp statuses'),
     togglePlugin('antiviewonce', ['antivo', 'aviewonce', 'antiview'], 'antiviewonce', 'Anti View Once', 'Forward view-once messages to the bot chat'),
     togglePlugin('autoread', ['autoreadmessages'], 'autoread', 'Auto Read', 'Automatically mark incoming messages as read'),
+    {
+        command: 'autoreply',
+        aliases: ['autoresponder'],
+        category: 'settings',
+        owner: true,
+        description: 'Configure automatic replies to private messages',
+        execute: async (sock, m, { text, prefix, reply }) => {
+            const input = String(text || '').trim();
+            const [action, ...rest] = input.split(/\s+/);
+            const mode = (action || '').toLowerCase();
+            if (['on', 'enable', 'enabled'].includes(mode)) {
+                setFeature('autoreply', true);
+                return reply('✅ *Auto Reply* is now *ON* for private chats.');
+            }
+            if (['off', 'disable', 'disabled'].includes(mode)) {
+                setFeature('autoreply', false);
+                return reply('❌ *Auto Reply* is now *OFF*.');
+            }
+            if (mode === 'set') {
+                const message = rest.join(' ').trim();
+                if (!message) return reply(`❌ Provide a reply message.\nExample: ${prefix}autoreply set Thanks, I'll get back to you soon.`);
+                setFeature('autoreplytext', message);
+                return reply('✅ Auto-reply message updated.');
+            }
+            const enabled = getFeature('autoreply');
+            const response = getFeature('autoreplytext');
+            await reply(
+                `💬 *Auto Reply:* ${enabled ? 'ON' : 'OFF'}\n` +
+                `*Message:* ${response}\n\n` +
+                `Usage: ${prefix}autoreply on | off\n` +
+                `${prefix}autoreply set <message>`
+            );
+        }
+    },
     togglePlugin('autotyping', ['autotype'], 'autotyping', 'Auto Typing', 'Show typing presence while handling commands'),
     togglePlugin('autorecording', ['autorec'], 'autorecording', 'Auto Recording', 'Show recording presence while handling commands'),
     togglePlugin('autotypingrecording', ['autotyperec', 'typeplusrecording', 'autotype+recording'], 'autotypingrecording', 'Auto Typing + Recording', 'Alternate recording and typing presence'),
@@ -134,6 +168,7 @@ module.exports = [
                 `💫 Auto Status React: ${flag('autostatusreact')}\n` +
                 `🕵️ Anti View Once: ${flag('antiviewonce')}\n` +
                 `📖 Auto Read: ${flag('autoread')}\n` +
+                `💬 Auto Reply: ${flag('autoreply')}\n` +
                 `⌨️ Auto Typing: ${flag('autotyping')}\n` +
                 `🎙️ Auto Recording: ${flag('autorecording')}\n` +
                 `⌨️🎙️ Auto Typing + Recording: ${flag('autotypingrecording')}\n` +

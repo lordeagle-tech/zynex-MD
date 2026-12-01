@@ -8,6 +8,8 @@ const DEFAULTS = {
     autostatusreact: false,
     antiviewonce: false,
     autoread: false,
+    autoreply: false,
+    autoreplytext: 'Thanks for your message! I am currently away and will reply soon.',
     autotyping: false,
     autorecording: false,
     autotypingrecording: false,
